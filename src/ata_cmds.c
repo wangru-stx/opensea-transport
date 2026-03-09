@@ -40,6 +40,16 @@
 eReturnValues ata_Passthrough_Command(const tDevice* device, const ataPassthroughCommand* ataCommandOptions)
 {
     eReturnValues ret = UNKNOWN;
+    ataPassthroughCommand localCmd;
+    // TODO: should we check ataCommandOptions->commandDirection/dataSize/ataTransferBlocks/ataCommandLengthLocation ?
+    if (ataCommandOptions->commadProtocol == ATA_PROTOCOL_NO_DATA &&
+        (ataCommandOptions->tfr.SectorCount > 0 || ataCommandOptions->tfr.SectorCount48 > 0))
+    {
+        // Copy ataCommandOptions to a local modifiable variable to set needRTFRs in const ataPassthroughCommand
+        safe_memcpy(&localCmd, sizeof(localCmd), ataCommandOptions, sizeof(ataPassthroughCommand));
+        localCmd.needRTFRs = true;
+        ataCommandOptions = &localCmd;
+    }
     switch (device->drive_info.passThroughHacks.passthroughType)
     {
     case ATA_PASSTHROUGH_PSP:
@@ -74,6 +84,20 @@ eReturnValues ata_Passthrough_Command(const tDevice* device, const ataPassthroug
     default:
         ret = BAD_PARAMETER;
         break;
+    }
+    // TODO: should we check ataCommandOptions->commandDirection/dataSize/ataTransferBlocks/ataCommandLengthLocation ?
+    if (ataCommandOptions->commadProtocol == ATA_PROTOCOL_NO_DATA &&
+        (ataCommandOptions->tfr.SectorCount > 0 || ataCommandOptions->tfr.SectorCount48 > 0))
+    {
+        if (ataCommandOptions->tfr.SectorCount != ataCommandOptions->rtfr.secCnt || ataCommandOptions->tfr.SectorCount48 != ataCommandOptions->rtfr.secCntExt)
+        {
+            print_str("Return sector count mismatch for non-data command\n");
+            // print the expected vs actual sector count for debugging
+            printf("Expected sector count: %u\n", ataCommandOptions->tfr.SectorCount);
+            printf("Actual sector count: %u\n", ataCommandOptions->rtfr.secCnt);
+            printf("Expected sector count (48-bit): %u\n", ataCommandOptions->tfr.SectorCount48);
+            printf("Actual sector count (48-bit): %u\n", ataCommandOptions->rtfr.secCntExt);
+        }
     }
     return ret;
 }
